@@ -39,6 +39,8 @@ def main() -> None:
     try:
         result = get_flights_from_filter(tfs, currency="INR", mode="common")
     except Exception as e:  # Google blocked us or page format changed
+        import traceback
+        traceback.print_exc()
         notify("Flight watcher error", f"{type(e).__name__}: {str(e)[:200]}", tags="warning")
         sys.exit(1)
 
