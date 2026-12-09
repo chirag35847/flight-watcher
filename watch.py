@@ -67,11 +67,19 @@ def cheapest_for(date: str):
 
 def main() -> None:
     today = datetime.now(IST).date()
-    rows, best_overall = [], None
+    dates = [today + timedelta(days=i) for i in range(DAYS)]
+    found = {}
+    for d in dates:
+        found[d] = cheapest_for(d.isoformat())
+        time.sleep(2)  # be gentle with Google
+    for d in dates:  # second pass for days Google didn't answer
+        if found[d] is None:
+            time.sleep(10)
+            found[d] = cheapest_for(d.isoformat())
 
-    for i in range(DAYS):
-        d = today + timedelta(days=i)
-        f = cheapest_for(d.isoformat())
+    rows, best_overall = [], None
+    for d in dates:
+        f = found[d]
         label = d.strftime("%a %d %b")
         if f is None:
             rows.append(f"{label}: no data")
@@ -80,7 +88,6 @@ def main() -> None:
         rows.append(f"{label}: Rs {price:,}  {f.name}  {short_time(f.departure)}")
         if best_overall is None or price < best_overall[0]:
             best_overall = (price, label, f)
-        time.sleep(2)  # be gentle with Google
 
     if best_overall is None:
         notify("Flight watcher error", f"Google returned no results for any of the next {DAYS} days.",
