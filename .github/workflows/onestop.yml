@@ -18,7 +18,7 @@ jobs:
       - run: python watch.py
         env:
           NTFY_TOPIC: "chirag35847-flight-tracker"
-          DAYS: "7"
+          DAYS: "8"
           STOPS: "1"
           MAX_HOURS: "8"
           TARGET_PRICE: "0"
