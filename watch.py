@@ -49,30 +49,44 @@ def ok(f) -> bool:
     return not MAX_HOURS or hours(f.duration) <= MAX_HOURS
 
 
-def notify(title: str, body: str, priority: str = "default", tags: str = "airplane") -> None:
-    requests.post(
-        f"https://ntfy.sh/{NTFY_TOPIC}",
-        data=body.encode("utf-8"),
-        headers={"Title": title, "Priority": priority, "Tags": tags},
-        timeout=20,
-    )
+def notify(title: str, body: str, priority: int = 3, click: str = "", tags=None) -> None:
+    # JSON publishing so emojis and the rupee sign work in the title.
+    payload = {"topic": NTFY_TOPIC, "title": title, "message": body, "priority": priority}
+    if tags:
+        payload["tags"] = tags
+    if click:
+        payload["click"] = click
+        payload["actions"] = [{"action": "view", "label": "Open Google Flights", "url": click}]
+    requests.post("https://ntfy.sh/", json=payload, timeout=20)
 
 
-def cheapest_for(date: str):
-    """Return the cheapest matching flight for a date, or None. Retries because Google is flaky."""
-    tfs = TFSData.from_interface(
+def flights_url(date: str) -> str:
+    return ("https://www.google.com/travel/flights?hl=en&curr=INR&tfs="
+            + make_tfs(date).as_b64().decode("utf-8"))
+
+
+def make_tfs(date: str):
+    return TFSData.from_interface(
         flight_data=[FlightData(date=date, from_airport=ORIGIN, to_airport=DEST)],
         trip="one-way",
         passengers=Passengers(adults=1),
         seat="economy",
         max_stops=STOPS,
     )
+
+
+NO_MATCH = "no-match"  # Google answered, but no flight fit the filters
+
+
+def cheapest_for(date: str):
+    """Return the cheapest matching flight for a date, or None. Retries because Google is flaky."""
+    tfs = make_tfs(date)
     for attempt in range(1, 5):
         try:
             result = get_flights_from_filter(tfs, currency="INR", mode="common")
             if any(to_int(f.price) < NO_PRICE for f in result.flights):
                 flights = [f for f in result.flights if ok(f)]
-                return min(flights, key=lambda f: to_int(f.price)) if flights else None
+                return min(flights, key=lambda f: to_int(f.price)) if flights else NO_MATCH
             err = "no priced flights in page"
         except Exception as e:
             err = f"{type(e).__name__}: {str(e)[:100]}"
@@ -93,35 +107,51 @@ def main() -> None:
             time.sleep(10)
             found[d] = cheapest_for(d.isoformat())
 
-    rows, best_overall = [], None
+    priced = [to_int(f.price) for f in found.values() if f not in (None, NO_MATCH)]
+    if not priced:
+        notify(f"⚠️ Flight watcher: no {LABEL} results",
+               f"Google gave no {LABEL} fares for the next {DAYS} days. Will retry next hour.",
+               priority=2)
+        sys.exit(1)
+    low = min(priced)
+
+    def dot(price: int) -> str:
+        if price <= low * 1.10:
+            return "🟢"
+        if price <= low * 1.35:
+            return "🟡"
+        return "🔴"
+
+    rows, best = [], None
     for d in dates:
         f = found[d]
-        label = d.strftime("%a %d %b")
+        day = d.strftime("%a %d")
         if f is None:
-            rows.append(f"{label}: no data")
+            rows.append(f"⚪ {day}  ·  no data")
+            continue
+        if f == NO_MATCH:
+            rows.append(f"⚪ {day}  ·  no {LABEL} flights")
             continue
         price = to_int(f.price)
-        extra = f"  ({f.duration})" if STOPS else ""
-        rows.append(f"{label}: Rs {price:,}  {f.name}  {short_time(f.departure)}{extra}")
-        if best_overall is None or price < best_overall[0]:
-            best_overall = (price, label, f)
+        dur = f"  ·  {f.duration.replace(' hr', 'h').replace(' min', 'm')}" if STOPS else ""
+        rows.append(f"{dot(price)} {day}  ·  ₹{price:,}  ·  {f.name} {short_time(f.departure)}{dur}")
+        if best is None or price < best[0]:
+            best = (price, d, f)
 
-    if best_overall is None:
-        notify(f"Flight watcher error ({LABEL})", f"No {LABEL} results for any of the next {DAYS} days.",
-               tags="warning")
-        sys.exit(1)
-
-    price, label, f = best_overall
+    price, d, f = best
+    kind = "Nonstop" if STOPS == 0 else f"1 stop ≤ {MAX_HOURS:g}h" if MAX_HOURS else f"{STOPS} stop"
+    urgent = bool(TARGET and price <= TARGET)
+    title = f"{'🚨 BOOK NOW · ' if urgent else '✈️ '}{ORIGIN} → {DEST}  ·  {kind}  ·  from ₹{price:,}"
     body = "\n".join(
-        [f"Best: {label}, {f.name} {short_time(f.departure)} - Rs {price:,}", ""] + rows
+        [f"🏆 Best: {d.strftime('%a %d %b')}",
+         f"     {f.name} · {short_time(f.departure)} · {f.duration}",
+         "",
+         f"📅 Next {DAYS} days"]
+        + rows
+        + ["", f"🕐 Checked {datetime.now(IST).strftime('%I:%M %p').lstrip('0')} IST"]
     )
-    urgent = TARGET and price <= TARGET
-    notify(
-        title=f"{'BOOK NOW! ' if urgent else ''}{ORIGIN}->{DEST} {LABEL}: Rs {price:,} ({label})",
-        body=body,
-        priority="urgent" if urgent else "default",
-        tags="rotating_light" if urgent else "airplane",
-    )
+    notify(title, body, priority=5 if urgent else 3, click=flights_url(d.isoformat()))
+    print(title)
     print(body)
 
 
