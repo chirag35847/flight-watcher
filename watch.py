@@ -6,6 +6,7 @@ and sends one summary notification to your phone via ntfy.
 import os
 import re
 import sys
+import csv
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -75,6 +76,33 @@ def make_tfs(date: str):
     )
 
 
+HISTORY = os.getenv("HISTORY_FILE", f"history/{'nonstop' if STOPS == 0 else f'{STOPS}stop'}.csv")
+
+
+def load_last_snapshot() -> dict:
+    """Prices from the most recent run: {date_iso: price}."""
+    if not os.path.exists(HISTORY):
+        return {}
+    with open(HISTORY, newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    if not rows:
+        return {}
+    last_ts = rows[-1]["checked_at"]
+    return {r["date"]: int(r["price"]) for r in rows if r["checked_at"] == last_ts}
+
+
+def save_snapshot(ts: str, found: dict) -> None:
+    os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+    new = not os.path.exists(HISTORY)
+    with open(HISTORY, "a", newline="") as fh:
+        w = csv.writer(fh)
+        if new:
+            w.writerow(["checked_at", "date", "price", "airline", "departure", "duration"])
+        for d, f in found.items():
+            if f not in (None, NO_MATCH):
+                w.writerow([ts, d.isoformat(), to_int(f.price), f.name, short_time(f.departure), f.duration])
+
+
 NO_MATCH = "no-match"  # Google answered, but no flight fit the filters
 
 
@@ -114,6 +142,10 @@ def main() -> None:
                priority=2)
         sys.exit(1)
     low = min(priced)
+    now = datetime.now(IST)
+    prev = load_last_snapshot()
+    save_snapshot(now.strftime("%Y-%m-%d %H:%M:%S"), found)
+    changed = not prev
 
     def dot(price: int) -> str:
         if price <= low * 1.10:
@@ -134,7 +166,14 @@ def main() -> None:
             continue
         price = to_int(f.price)
         dur = f"  ·  {f.duration.replace(' hr', 'h').replace(' min', 'm')}" if STOPS else ""
-        rows.append(f"{dot(price)} {day}  ·  ₹{price:,}  ·  {f.name} {short_time(f.departure)}{dur}")
+        move = ""
+        old = prev.get(d.isoformat())
+        if old is not None and old != price:
+            changed = True
+            move = f"  {'▲' if price > old else '▼'}₹{abs(price - old):,}"
+        elif old is None and prev:
+            changed = True
+        rows.append(f"{dot(price)} {day}  ·  ₹{price:,}{move}  ·  {f.name} {short_time(f.departure)}{dur}")
         if best is None or price < best[0]:
             best = (price, d, f)
 
@@ -148,9 +187,12 @@ def main() -> None:
          "",
          f"📅 Next {DAYS} days"]
         + rows
-        + ["", f"🕐 Checked {datetime.now(IST).strftime('%I:%M %p').lstrip('0')} IST"]
+        + ["", f"🕐 Checked {now.strftime('%I:%M %p').lstrip('0')} IST"]
     )
-    notify(title, body, priority=5 if urgent else 3, click=flights_url(d.isoformat()))
+    if changed or os.getenv("ALWAYS_NOTIFY") == "1":
+        notify(title, body, priority=5 if urgent else 3, click=flights_url(d.isoformat()))
+    else:
+        print("No price changes since last check; not notifying.")
     print(title)
     print(body)
 

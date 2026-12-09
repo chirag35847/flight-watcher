@@ -2,8 +2,15 @@ name: Flight fare watcher (1 stop, max 8h)
 
 on:
   schedule:
-    - cron: "37 * * * *"   # every hour at :37, half an hour after the nonstop job
+    - cron: "2-59/5 * * * *"
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flight-history   # both jobs write to the repo, so run one at a time
+  cancel-in-progress: false
 
 jobs:
   watch:
@@ -14,11 +21,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
       - run: pip install -r requirements.txt
       - run: python watch.py
         env:
-          NTFY_TOPIC: "chirag35847-flight-tracker"
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           DAYS: "8"
           STOPS: "1"
           MAX_HOURS: "8"
           TARGET_PRICE: "0"
+      - name: Save price history
+        if: always()
+        run: |
+          git config user.name "flight-watcher-bot"
+          git config user.email "flight-watcher-bot@users.noreply.github.com"
+          git add history/
+          git diff --cached --quiet && exit 0
+          git commit -m "Price history $(date -u +%FT%TZ)"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
