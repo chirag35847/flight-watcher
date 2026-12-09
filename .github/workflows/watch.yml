@@ -17,6 +17,6 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python watch.py
         env:
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_TOPIC: "chirag-fares-ac24980c17"
           DATE: "2026-12-16"
           TARGET_PRICE: "12000"
