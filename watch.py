@@ -2,6 +2,7 @@
 import os
 import re
 import sys
+import time
 
 import requests
 from fast_flights import FlightData, Passengers, TFSData
@@ -36,12 +37,24 @@ def main() -> None:
         seat="economy",
         max_stops=0,  # nonstop only
     )
-    try:
-        result = get_flights_from_filter(tfs, currency="INR", mode="common")
-    except Exception as e:  # Google blocked us or page format changed
-        import traceback
-        traceback.print_exc()
-        notify("Flight watcher error", f"{type(e).__name__}: {str(e)[:200]}", tags="warning")
+    # Google sometimes returns a page without results; retry a few times before giving up.
+    result, last_err = None, None
+    for attempt in range(1, 7):
+        try:
+            result = get_flights_from_filter(tfs, currency="INR", mode="common")
+            if any(to_int(f.price) < 10**9 for f in result.flights):
+                break
+            last_err = RuntimeError("Results page had no priced flights")
+        except Exception as e:
+            last_err = e
+        result = None
+        print(f"Attempt {attempt} failed: {type(last_err).__name__}: {str(last_err)[:120]}")
+        time.sleep(5 * attempt)
+
+    if result is None:
+        notify("Flight watcher error",
+               f"Google returned no results after 6 tries. {type(last_err).__name__}: {str(last_err)[:150]}",
+               tags="warning")
         sys.exit(1)
 
     flights = [f for f in result.flights if f.stops == 0 and to_int(f.price) < 10**9]
