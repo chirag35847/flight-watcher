@@ -62,7 +62,13 @@ def main() -> None:
         notify(f"{ORIGIN}->{DEST} {DATE}", "No nonstop fares found this hour.", tags="warning")
         return
 
-    flights.sort(key=lambda f: to_int(f.price))
+    seen, unique = set(), []
+    for f in flights:
+        key = (f.name, f.departure, f.price)
+        if key not in seen:
+            seen.add(key)
+            unique.append(f)
+    flights = sorted(unique, key=lambda f: to_int(f.price))
     best = flights[0]
     cheapest = to_int(best.price)
 
