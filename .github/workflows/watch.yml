@@ -17,6 +17,6 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python watch.py
         env:
-          NTFY_TOPIC: "chirag-fares-ac24980c17"
+          NTFY_TOPIC: "chirag35847-flight-tracker"
           DATE: "2026-12-16"
           TARGET_PRICE: "12000"
