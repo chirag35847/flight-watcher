@@ -131,3 +131,7 @@ checked_at,date,price,airline,departure,duration
 2026-12-23 08:20:48,2026-12-27,11428,IndiGo,2:15 AM,5 hr 45 min
 2026-12-23 08:20:48,2026-12-29,9939,IndiGo,6:15 AM,5 hr 15 min
 2026-12-23 08:20:48,2026-12-30,10711,IndiGo,6:15 AM,5 hr 15 min
+2026-12-23 22:10:15,2026-12-24,12165,Air India Express,6:50 PM,6 hr 25 min
+2026-12-23 22:10:15,2026-12-26,10893,Air India Express,6:50 PM,6 hr 25 min
+2026-12-23 22:10:15,2026-12-29,10699,IndiGo,12:35 AM,5 hr 45 min
+2026-12-23 22:10:15,2026-12-30,9939,IndiGo,6:15 AM,5 hr 15 min
