@@ -155,3 +155,5 @@ checked_at,date,price,airline,departure,duration
 2027-01-01 09:46:14,2027-01-04,13436,IndiGo,6:50 PM,5 hr 25 min
 2027-01-01 09:46:14,2027-01-06,10190,IndiGo,12:35 AM,5 hr 45 min
 2027-01-01 09:46:14,2027-01-07,10190,IndiGo,12:35 AM,5 hr 45 min
+2027-01-01 17:59:42,2027-01-01,16320,Air India Express,6:50 PM,6 hr 25 min
+2027-01-01 17:59:42,2027-01-02,14121,IndiGo,4:55 AM,5 hr 50 min
